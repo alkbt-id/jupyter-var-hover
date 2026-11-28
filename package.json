@@ -1,0 +1,29 @@
+{
+  "name": "jupyter-var-hover",
+  "displayName": "Jupyter Var Hover",
+  "description": "Hover a variable in a Jupyter notebook cell to see its current value from the kernel",
+  "version": "0.1.0",
+  "publisher": "alkbt",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alkbt-id/jupyter-var-hover"
+  },
+  "categories": [
+    "Notebooks",
+    "Data Science"
+  ],
+  "engines": {
+    "vscode": "^1.93.0"
+  },
+  "extensionDependencies": [
+    "ms-toolsai.jupyter"
+  ],
+  "activationEvents": [
+    "onNotebook:jupyter-notebook"
+  ],
+  "main": "./extension.js",
+  "scripts": {
+    "test": "node --test test/"
+  }
+}

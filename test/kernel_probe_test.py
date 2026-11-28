@@ -1,0 +1,157 @@
+"""Run the exact code the extension sends (built by probe.js) in a real IPython kernel.
+
+uv run --no-project --with ipykernel --with jupyter_client --with numpy --with torch \
+    python test/kernel_probe_test.py
+"""
+
+import json
+import subprocess
+import unittest
+from pathlib import Path
+from queue import Empty
+
+from jupyter_client.blocking.client import BlockingKernelClient
+from jupyter_client.manager import KernelManager
+
+ROOT = Path(__file__).resolve().parent.parent
+MARK = "\x1ejupyter-var-hover:"
+
+SETUP = """
+import numpy as np
+import torch
+
+t = torch.tensor([0.3, -0.4])
+g = torch.ones(2, requires_grad=True)
+n = 5
+s = "мир"
+lst = [1, 2, 3]
+arr = np.zeros((2, 3))
+f = lambda: 1
+big = list(range(10000))
+
+def fn() -> None:
+    pass
+
+class Bad:
+    def __repr__(self) -> str:
+        raise ValueError("boom")
+
+bad = Bad()
+"""
+
+
+def probe_code(name: str) -> str:
+    """The code string probe.js builds for `name`."""
+    command = ["node", str(ROOT / "probe.js"), str(ROOT / "kernel_probe.py"), name]
+    return subprocess.run(command, check=True, capture_output=True, text=True).stdout
+
+
+def run(client: BlockingKernelClient, code: str, store_history: bool) -> tuple[str, int | None]:
+    """Execute `code`; return its stdout and the execution count from the reply."""
+    msg_id = client.execute(code, store_history=store_history)
+    stdout = ""
+    while True:
+        try:
+            msg = client.get_iopub_msg(timeout=30)
+        except Empty as error:
+            raise TimeoutError("kernel gave no output") from error
+        if msg["parent_header"].get("msg_id") != msg_id:
+            continue
+        kind = msg["msg_type"]
+        if kind == "stream" and msg["content"]["name"] == "stdout":
+            stdout += msg["content"]["text"]
+        elif kind == "error":
+            raise RuntimeError("\n".join(msg["content"]["traceback"]))
+        elif kind == "status" and msg["content"]["execution_state"] == "idle":
+            break
+    reply = client.get_shell_msg(timeout=30)
+    return stdout, reply["content"].get("execution_count")
+
+
+class KernelProbeTest(unittest.TestCase):
+    manager: KernelManager
+    client: BlockingKernelClient
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.manager = KernelManager(kernel_name="python3")
+        cls.manager.start_kernel()
+        cls.client = cls.manager.client()
+        cls.client.start_channels()
+        cls.client.wait_for_ready(timeout=60)
+        run(cls.client, SETUP, store_history=True)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.client.stop_channels()
+        cls.manager.shutdown_kernel(now=True)
+
+    def describe(self, name: str) -> dict[str, str] | None:
+        stdout, _ = run(self.client, probe_code(name), store_history=False)
+        self.assertIn(MARK, stdout)
+        return json.loads(stdout.split(MARK, 1)[1].splitlines()[0])
+
+    def test_tensor(self) -> None:
+        self.assertEqual(
+            self.describe("t"),
+            {"type": "Tensor float32 [2] cpu", "repr": "tensor([ 0.3000, -0.4000])"},
+        )
+
+    def test_tensor_with_grad(self) -> None:
+        info = self.describe("g")
+        assert info is not None
+        self.assertEqual(info["type"], "Tensor float32 [2] cpu requires_grad")
+
+    def test_plain_values(self) -> None:
+        self.assertEqual(self.describe("n"), {"type": "int", "repr": "5"})
+        self.assertEqual(self.describe("s"), {"type": "str len 3", "repr": "'мир'"})
+        self.assertEqual(self.describe("lst"), {"type": "list len 3", "repr": "[1, 2, 3]"})
+
+    def test_array(self) -> None:
+        info = self.describe("arr")
+        assert info is not None
+        # numpy 2 arrays also have .device ("cpu"), older ones do not
+        self.assertTrue(info["type"].startswith("ndarray float64 [2, 3]"), info["type"])
+
+    def test_not_data_and_missing_give_null(self) -> None:
+        for name in ["torch", "np", "fn", "f", "Bad", "no_such_name"]:
+            with self.subTest(name=name):
+                self.assertIsNone(self.describe(name))
+
+    def test_long_repr_is_cut(self) -> None:
+        info = self.describe("big")
+        assert info is not None
+        self.assertLessEqual(len(info["repr"]), 4002)
+        self.assertTrue(info["repr"].endswith("\n…"))
+
+    def test_broken_repr(self) -> None:
+        self.assertEqual(
+            self.describe("bad"),
+            {"type": "Bad", "repr": "repr failed: ValueError('boom')"},
+        )
+
+    def test_namespace_and_count_untouched(self) -> None:
+        _, before = run(self.client, "pass", store_history=True)
+        self.describe("t")
+        self.describe("no_such_name")
+        helpers = [
+            "MARK",
+            "MAX_REPR",
+            "MISSING",
+            "NOT_DATA",
+            "SIZED",
+            "NAME",
+            "describe",
+            "render",
+            "main",
+            "json",
+        ]
+        check = f"print(sorted(set({helpers!r}) & set(get_ipython().user_ns)))"
+        leaked, after = run(self.client, check, store_history=True)
+        self.assertEqual(leaked.strip(), "[]")
+        assert before is not None
+        self.assertEqual(after, before + 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

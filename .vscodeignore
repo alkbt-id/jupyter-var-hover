@@ -1,0 +1,5 @@
+test/**
+install
+.gitignore
+*.vsix
+.ruff_cache/**
