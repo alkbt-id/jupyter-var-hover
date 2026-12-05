@@ -37,11 +37,29 @@ test("hovering the middle of a name finds the whole name", () => {
   assert.equal(hoverTarget(cell, 5)?.name, "neuron_weight");
 });
 
-test("attributes are not variables", () => {
+test("attributes give the whole chain from the variable", () => {
+  const cell = "count = len(names.train)\nw = model.layer.weight.grad";
+  assert.equal(hover(cell, "names"), "names");
+  assert.equal(hover(cell, "train"), "names.train");
+  assert.equal(hover(cell, "layer"), "model.layer");
+  assert.equal(hover(cell, "grad"), "model.layer.weight.grad");
+  const target = hoverTarget(cell, cell.indexOf("train"));
+  assert.deepEqual(target, { name: "names.train", start: cell.indexOf("names"), end: cell.indexOf(")") });
+});
+
+test("chains after a call, an index, a string or a space are skipped", () => {
+  assert.equal(hover("x = f(a).train", "train"), null);
+  assert.equal(hover("x = rows[0].train", "train"), null);
+  assert.equal(hover('x = "a b".upper', "upper"), null);
+  assert.equal(hover("x = names . train", "train"), null);
+  assert.equal(hover("x = None.train", "train"), null);
+});
+
+test("attributes keep the old rules for the rest of the line", () => {
   const cell = "relu_curve = torch.relu(input=relu_grid)\nx = torch.float32";
   assert.equal(hover(cell, "torch"), "torch");
-  assert.equal(hover(cell, "relu("), null);
-  assert.equal(hover(cell, "float32"), null);
+  assert.equal(hover(cell, "relu("), "torch.relu");
+  assert.equal(hover(cell, "float32"), "torch.float32");
   assert.equal(hover(cell, "relu_grid"), "relu_grid");
 });
 
@@ -76,7 +94,7 @@ test("f-string fields are code, the rest of the f-string is text", () => {
   const cell = 'print(f"Сумма: {o_sum.item():.1f}; c bias: {o_score.item():.1f}")';
   assert.equal(hover(cell, "Сумма"), null);
   assert.equal(hover(cell, "o_sum"), "o_sum");
-  assert.equal(hover(cell, "item"), null);
+  assert.equal(hover(cell, "item"), "o_sum.item"); // a method: the kernel probe gives no hover for it
   assert.equal(hover(cell, "bias"), null);
   assert.equal(hover(cell, "o_score"), "o_score");
   assert.equal(hover('print(f"{x=}")', "x"), "x");

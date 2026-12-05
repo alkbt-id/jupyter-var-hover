@@ -37,6 +37,21 @@ class Bad:
         raise ValueError("boom")
 
 bad = Bad()
+
+from dataclasses import dataclass
+
+@dataclass
+class Corpus:
+    train: list[str]
+
+class Broken:
+    @property
+    def value(self) -> int:
+        raise RuntimeError("property failed")
+
+names = Corpus(train=["анна", "борис"])
+layer = torch.nn.Linear(2, 1)
+broken = Broken()
 """
 
 
@@ -118,6 +133,31 @@ class KernelProbeTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIsNone(self.describe(name))
 
+    def test_attribute_chains(self) -> None:
+        self.assertEqual(
+            self.describe("names.train"),
+            {"type": "list len 2", "repr": "['анна', 'борис']"},
+        )
+        self.assertEqual(
+            self.describe("t.shape"), {"type": "Size len 1", "repr": "torch.Size([2])"}
+        )
+        weight = self.describe("layer.weight")
+        assert weight is not None
+        self.assertEqual(weight["type"], "Parameter float32 [1, 2] cpu requires_grad")
+        self.assertEqual(self.describe("g.grad"), {"type": "NoneType", "repr": "None"})
+
+    def test_attribute_chains_without_data_give_null(self) -> None:
+        for name in [
+            "torch.relu",
+            "torch.nn",
+            "t.sum",
+            "names.no_such",
+            "no_such.train",
+            "broken.value",
+        ]:
+            with self.subTest(name=name):
+                self.assertIsNone(self.describe(name))
+
     def test_long_repr_is_cut(self) -> None:
         info = self.describe("big")
         assert info is not None
@@ -143,6 +183,7 @@ class KernelProbeTest(unittest.TestCase):
             "NAME",
             "describe",
             "render",
+            "resolve",
             "main",
             "json",
         ]

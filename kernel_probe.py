@@ -1,4 +1,4 @@
-"""Describe one variable of the notebook's namespace for the hover.
+"""Describe one variable of the notebook's namespace, or an attribute chain like `names.train`, for the hover.
 
 The extension runs this source as `exec(source, {"NAME": name})` in the notebook's IPython kernel, so the helpers
 below live in a throwaway dict and never touch the user's namespace. It prints one line: a marker, then JSON with
@@ -48,11 +48,28 @@ def render(value: object) -> str:
     return text
 
 
-def main(name: str) -> None:
-    """Print the marked JSON line for `name`."""
+def resolve(name: str) -> object:
+    """The value of a variable or of an attribute chain like `names.train`, or MISSING.
+
+    Attributes are read with plain `getattr`, as a debugger hover does: a property or `__getattr__` runs its code.
+    """
     shell = get_ipython()
     namespace = shell.user_ns if shell is not None else {}
-    value = namespace.get(name, MISSING)
+    root, *attributes = name.split(".")
+    value = namespace.get(root, MISSING)
+    for attribute in attributes:
+        if value is MISSING:
+            break
+        try:
+            value = getattr(value, attribute)
+        except Exception:  # noqa: BLE001 — a missing attribute or a failing property: nothing to show
+            value = MISSING
+    return value
+
+
+def main(name: str) -> None:
+    """Print the marked JSON line for `name`."""
+    value = resolve(name)
     if value is MISSING or isinstance(value, NOT_DATA):
         print(MARK + "null")
         return

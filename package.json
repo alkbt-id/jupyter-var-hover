@@ -2,7 +2,7 @@
   "name": "jupyter-var-hover",
   "displayName": "Jupyter Var Hover",
   "description": "Hover a variable in a Jupyter notebook cell to see its current value from the kernel",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "alkbt",
   "license": "MIT",
   "repository": {

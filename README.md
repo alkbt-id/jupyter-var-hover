@@ -16,9 +16,12 @@ tensor([ 0.3000, -0.4000], device='mps:0')
 
 - The value **now**, after the last run, not the value at that line. If a later line reassigns the variable,
   hovering an earlier line shows the new value.
-- Only names of the notebook's global variables. No hover on attributes (`torch.relu`), keyword arguments
-  (`f(start=1)`), strings, comments, or names inside `def`/`class` (those are parameters and locals).
-- Modules, classes and functions get no hover.
+- Names of the notebook's global variables and attribute chains from them: hovering `train` in `names.train`
+  shows `names.train`. An attribute is read with plain `getattr`, as a debugger hover does, so a `@property` or
+  `__getattr__` runs its code.
+- No hover on chains after a call or an index (`f(x).a`, `a[0].b`), keyword arguments (`f(start=1)`), strings,
+  comments, or names inside `def`/`class` (those are parameters and locals).
+- Modules, classes, functions and methods get no hover (`torch.relu`, `t.sum`).
 - Nothing while the kernel is busy: the request would wait behind the running cell.
 - On the first hover Jupyter asks whether this extension may use the kernels. Change it later with
   **Jupyter: Manage Access To Jupyter Kernels**.

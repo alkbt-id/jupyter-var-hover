@@ -122,9 +122,42 @@ function insideDefinition(text, offset) {
 }
 
 /**
- * The global variable name at `offset`, or null when the cursor is not on one:
- * keywords, numbers, attributes (`torch.relu` → `relu`), keyword arguments (`f(start=1)`),
- * strings, comments and names inside function or class definitions are skipped.
+ * True when `word` can be a variable or attribute name: an identifier that is not a keyword.
+ * @param {string} word
+ * @returns {boolean}
+ */
+function isName(word) {
+  return word !== "" && ID_START.test(word[0]) && !KEYWORDS.has(word);
+}
+
+/**
+ * Where the attribute chain ending with the name at `start` begins: in `names.train`, the index of `names`.
+ * Only plain names joined by dots, with no spaces: after a call or an index (`f(x).a`, `a[0].b`)
+ * reading the value would mean running code the user did not run, so those give null.
+ * @param {string} text
+ * @param {number} start index of the hovered name's first character
+ * @returns {number | null}
+ */
+function chainStart(text, start) {
+  for (;;) {
+    let before = start;
+    while (before > 0 && (text[before - 1] === " " || text[before - 1] === "\t")) before--;
+    if (text[before - 1] !== ".") return start;
+    if (before !== start) return null; // `names . train`: valid Python, but rare; not worth guessing
+    const end = start - 1;
+    let begin = end;
+    while (begin > 0 && ID_CHAR.test(text[begin - 1])) begin--;
+    if (!isName(text.slice(begin, end))) return null;
+    start = begin;
+  }
+  return start;
+}
+
+/**
+ * The global variable name or attribute chain at `offset`, or null when the cursor is not on one.
+ * Hovering `train` in `names.train` gives `names.train`; hovering `names` there gives `names`.
+ * Skipped: keywords, numbers, chains after a call or an index (`f(x).a`), keyword arguments (`f(start=1)`),
+ * strings, comments and names inside function or class definitions.
  * @param {string} text cell source
  * @param {number} offset position of the hovered character
  * @returns {{name: string, start: number, end: number} | null}
@@ -132,15 +165,17 @@ function insideDefinition(text, offset) {
 function hoverTarget(text, offset) {
   if (offset < 0 || offset >= text.length || !ID_CHAR.test(text[offset])) return null;
 
-  let start = offset;
-  while (start > 0 && ID_CHAR.test(text[start - 1])) start--;
+  let wordStart = offset;
+  while (wordStart > 0 && ID_CHAR.test(text[wordStart - 1])) wordStart--;
   let end = offset + 1;
   while (end < text.length && ID_CHAR.test(text[end])) end++;
-  const name = text.slice(start, end);
+  const word = text.slice(wordStart, end);
 
-  if (!ID_START.test(name[0]) || KEYWORDS.has(name)) return null;
-  if (text[start - 1] === ".") return null;
-  if (STRING_PREFIX.test(name) && (text[end] === '"' || text[end] === "'")) return null;
+  if (!isName(word)) return null;
+  if (STRING_PREFIX.test(word) && (text[end] === '"' || text[end] === "'")) return null;
+  const start = chainStart(text, wordStart);
+  if (start === null) return null;
+  const name = text.slice(start, end);
 
   const context = lexicalContext(text, start);
   if (context.kind !== "code") return null;
