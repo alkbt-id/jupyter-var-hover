@@ -8,7 +8,22 @@ tensor([ 0.3000, -0.4000], device='mps:0')
 ```
 
 - First line: the type, then dtype, shape, device, `requires_grad` or length where the value has them.
-- Below: the value's `repr`, cut at 4000 characters.
+- Below: the value's `repr`, cut at 4000 characters. A one-line `repr` longer than 80 characters, like that of an
+  API response object, is opened up by its brackets: keyword arguments and dict entries one to a line, plain values
+  like numbers packed several to a line, and a part that fits in a line stays on one line:
+
+  ```
+  resp · ChatCompletion
+  ChatCompletion(
+      id='chatcmpl-ExCEVhPV9oJHY2OeuNoURt2KYe0Qc',
+      choices=[
+          Choice(
+              finish_reason='stop',
+              ...
+  ```
+
+  A `repr` already on several lines (pandas tables, numpy arrays, tensors) or whose brackets or quotes do not pair
+  up is shown as it is.
 - The value is read through the Jupyter extension's kernel API. It does not change the execution count or the
   history, and it adds nothing to the notebook's variables.
 
@@ -32,7 +47,8 @@ tensor([ 0.3000, -0.4000], device='mps:0')
 ./install
 ```
 
-Packs the extension with `vsce` and installs it with `code --install-extension`. Needs the Jupyter extension.
+Packs the extension with `vsce` and installs it into VS Code (`code`) and Cursor (`cursor`), whichever of them
+is on the `PATH`. Needs the Jupyter extension.
 
 ## Tests
 

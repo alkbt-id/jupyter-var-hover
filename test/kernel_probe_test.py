@@ -52,6 +52,35 @@ class Broken:
 names = Corpus(train=["анна", "борис"])
 layer = torch.nn.Linear(2, 1)
 broken = Broken()
+
+@dataclass
+class Message:
+    role: str
+    content: str
+
+@dataclass
+class Reply:
+    id: str
+    choices: list[Message]
+    usage: dict[str, int]
+
+reply = Reply(
+    id="chatcmpl-1",
+    choices=[Message(role="assistant", content="Paris.")],
+    usage={"prompt_tokens": 23, "completion_tokens": 16},
+)
+numbers = list(range(40))
+
+class Table:
+    def __repr__(self) -> str:
+        return "   a  b\\n0  1  2\\n" + "1  " * 40
+
+class Unpaired:
+    def __repr__(self) -> str:
+        return "Unpaired(" + "x" * 100
+
+table = Table()
+unpaired = Unpaired()
 """
 
 
@@ -158,11 +187,45 @@ class KernelProbeTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIsNone(self.describe(name))
 
+    def test_long_one_line_repr_is_opened_up(self) -> None:
+        info = self.describe("reply")
+        assert info is not None
+        self.assertEqual(
+            info["repr"],
+            "Reply(\n"
+            "    id='chatcmpl-1',\n"
+            "    choices=[Message(role='assistant', content='Paris.')],\n"
+            "    usage={'prompt_tokens': 23, 'completion_tokens': 16}\n"
+            ")",
+        )
+
+    def test_plain_values_are_packed(self) -> None:
+        info = self.describe("numbers")
+        assert info is not None
+        self.assertEqual(
+            info["repr"],
+            "[\n"
+            "    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,\n"
+            "    21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39\n"
+            "]",
+        )
+
+    def test_reprs_on_several_lines_or_unpaired_stay(self) -> None:
+        for name, text in [
+            ("table", "   a  b\n0  1  2\n" + "1  " * 40),
+            ("unpaired", "Unpaired(" + "x" * 100),
+        ]:
+            with self.subTest(name=name):
+                info = self.describe(name)
+                assert info is not None
+                self.assertEqual(info["repr"], text)
+
     def test_long_repr_is_cut(self) -> None:
         info = self.describe("big")
         assert info is not None
         self.assertLessEqual(len(info["repr"]), 4002)
-        self.assertTrue(info["repr"].endswith("\n…"))
+        self.assertTrue(info["repr"].startswith("[\n    0, 1, 2, 3,"), info["repr"][:40])
+        self.assertTrue(info["repr"].endswith(",\n…"), info["repr"][-40:])
 
     def test_broken_repr(self) -> None:
         self.assertEqual(
@@ -177,6 +240,18 @@ class KernelProbeTest(unittest.TestCase):
         helpers = [
             "MARK",
             "MAX_REPR",
+            "MAX_LAYOUT",
+            "WIDTH",
+            "INDENT",
+            "PAIRS",
+            "Group",
+            "Item",
+            "string_end",
+            "close_group",
+            "parse",
+            "layout_group",
+            "layout_item",
+            "pretty",
             "MISSING",
             "NOT_DATA",
             "SIZED",
